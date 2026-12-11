@@ -27,8 +27,8 @@ char pass[] = "";
 // --- ตั้งค่าบัฟเฟอร์สำหรับคำนวณ HR และ SpO2 ---
 #define BUFFER_SIZE 100
 
-// --- สร้าง Object อุปกรณ์ ---
-U8G2_SSD1306_72X40_ER_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
+// --- จอ 0.96" OLED (128x64, SSD1306, I2C) ---
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 Adafruit_LSM6DS3 lsm6ds3;
 MAX30105 particleSensor;
 BlynkTimer timer;
@@ -131,23 +131,32 @@ void updateDisplay() {
   if (!isScreenOn) return;
 
   u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_6x10_tf);
 
   if (isSOS) {
-    u8g2.drawStr(6, 16, "!! SOS !!");
-    u8g2.drawStr(6, 32, "HELP SENT");
+    u8g2.setFont(u8g2_font_ncenB14_tr);
+    u8g2.drawStr(18, 28, "!! SOS !!");
+    u8g2.setFont(u8g2_font_7x13B_tf);
+    u8g2.drawStr(24, 52, "HELP SENT");
   } else if (isFall) {
-    u8g2.drawStr(3, 16, "! FALL !");
-    u8g2.drawStr(6, 32, "ALERTED");
+    u8g2.setFont(u8g2_font_ncenB14_tr);
+    u8g2.drawStr(14, 28, "! FALL !");
+    u8g2.setFont(u8g2_font_7x13B_tf);
+    u8g2.drawStr(20, 52, "ALERT SENT");
   } else {
-    char buf1[16], buf2[16], buf3[16];
-    sprintf(buf1, "HR : %d", displayHR);
-    sprintf(buf2, "O2 : %d%%", displaySpO2);
-    sprintf(buf3, "STP: %d", stepCount);
+    u8g2.setFont(u8g2_font_6x10_tf);
+    u8g2.drawStr(0, 10, "HEALTH MONITOR");
+    u8g2.drawStr(92, 10, (WiFi.status() == WL_CONNECTED) ? "WiFi:ON" : "WiFi:--");
+    u8g2.drawHLine(0, 13, 128);
 
-    u8g2.drawStr(0, 10, buf1);
-    u8g2.drawStr(0, 23, buf2);
-    u8g2.drawStr(0, 36, buf3);
+    u8g2.setFont(u8g2_font_7x13B_tf);
+    char buf1[24], buf2[24], buf3[24];
+    sprintf(buf1, "HR   : %d bpm", displayHR);
+    sprintf(buf2, "SpO2 : %d %%", displaySpO2);
+    sprintf(buf3, "STEPS: %d", stepCount);
+
+    u8g2.drawStr(0, 29, buf1);
+    u8g2.drawStr(0, 45, buf2);
+    u8g2.drawStr(0, 61, buf3);
   }
 
   u8g2.sendBuffer();
@@ -160,12 +169,12 @@ void setup() {
   Wire.begin(I2C_SDA, I2C_SCL);
   pinMode(SOS_PIN, INPUT_PULLUP);
 
-  // 1. เริ่มต้นจอ 0.42" OLED
+  // 1. เริ่มต้นจอ 0.96" OLED (128x64)
   u8g2.begin();
   wakeScreen();
   u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_5x7_tf);
-  u8g2.drawStr(0, 15, "Starting...");
+  u8g2.setFont(u8g2_font_7x13B_tf);
+  u8g2.drawStr(18, 36, "Starting...");
   u8g2.sendBuffer();
 
   scanI2C();
@@ -234,10 +243,10 @@ void handleSOSButton() {
       isPressing = true;
       pressStart = millis();
       sosToggledThisPress = false;
-      wakeScreen(); // กดสั้น = ปลุกหน้าจอทันที
+      wakeScreen();
     } else if (!sosToggledThisPress && (millis() - pressStart >= 2000)) {
       isSOS = !isSOS;
-      if (!isSOS) isFall = false; // กดค้างซ้ำเพื่อยกเลิกแจ้งเตือนได้
+      if (!isSOS) isFall = false;
       sosToggledThisPress = true;
       wakeScreen();
       updateDisplay();
@@ -263,20 +272,17 @@ void updateMotion() {
   sensors_event_t accel, gyro, temp;
   lsm6ds3.getEvent(&accel, &gyro, &temp);
 
-  // คำนวณแรงรวม (หน่วย m/s^2, ค่าปกติขณะอยู่นิ่ง ~ 9.8)
   float totalAccel = sqrt(
     sq(accel.acceleration.x) +
     sq(accel.acceleration.y) +
     sq(accel.acceleration.z)
   );
 
-  // นับก้าวเดิน (ใช้ millis() แทน delay เพื่อไม่ให้ขัดจังหวะเซ็นเซอร์ชีพจร)
   if (totalAccel > 12.5 && totalAccel < 22.0 && (millis() - lastStepTime > 300)) {
     stepCount++;
     lastStepTime = millis();
   }
 
-  // ตรวจจับแรงกระแทกจากการหกล้ม (มากกว่า ~2.6G)
   if (totalAccel > 25.5 && !isFall) {
     isFall = true;
     wakeScreen();
@@ -363,4 +369,3 @@ void printSerialData() {
   Serial.print(" | SOS: ");
   Serial.println(isSOS ? "YES" : "NO");
 }
- 
